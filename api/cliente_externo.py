@@ -1,32 +1,35 @@
+import sys
+
 import httpx2
 
+from casos import CASOS, ejecutar_caso
+
+
+def main(base_url):
+    with httpx2.Client(base_url=base_url, timeout=5) as chk:
+        res = chk.get("/salud")
+        if res.status_code != 200:
+            print(f"El servicio respondió con estado {res.status_code} en /salud.")
+            return False
+    cumplidos = 0
+    with httpx2.Client(base_url=base_url, timeout=10) as cliente:
+        for caso in CASOS:
+            ok, estado, _ = ejecutar_caso(cliente, caso)
+            veredicto = "PASA " if ok else "FALLA"
+            print(
+                f"{veredicto} {caso['id']} {caso['metodo']} "
+                f"{caso['ruta']} -> esperado {caso['estado']}, "
+                f"obtenido {estado}"
+            )
+            cumplidos += 1 if ok else 0
+    print(f"\n{cumplidos} de {len(CASOS)} casos cumplidos")
+    return cumplidos == len(CASOS)
+
+
 if __name__ == "__main__":
-    #1. Crear el cliente y que este apunte a mi servidor
-    with httpx2.Client(base_url="http://127.0.0.1:8000") as cliente:
-
-        #2. Generar la petición: GET
-        peticion_bienvenido = cliente.get("/bienvenido")
-        print("GET /bienvenido ->", peticion_bienvenido.status_code, peticion_bienvenido.json())
-
-        #3. Generar la petición: POST
-        #pregunta = input("Ingresa tu pregunta.") 
-        peticion_consulta = cliente.post("/consultas_v2", json={"pregunta": "¿Cuánto tiempo tengo para la devolucion?"})
-        #peticion_consulta = cliente.post("/consultas_v2", json={"pregunta": pregunta})
-        print("POST /consultas_v2 (con pregunta) ->", peticion_consulta.status_code, peticion_consulta.json())
-
-        #4. Generar una petición: POST mostrando error
-        peticion_consulta_vacia = cliente.post("/consultas_v2", json={"pregunta": ""})
-        print("POST /consultas_v2 (sin pregunta) ->", peticion_consulta_vacia.status_code, peticion_consulta_vacia.json())
-
-        #5. Generar una peticion "genérica"
-        """
-        CASOS = [
-            {
-                "id": "V-001",
-                "descripcion": "ABC123",
-                ...
-                "metodo": "POST"
-            }
-        ]
-        """
-        #cliente.request(metodo, ruta, json=diccionario_json)
+    base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
+    try:
+        resultado = main(base)
+    except httpx2.ConnectError:
+        sys.exit(f"No se pudo conectar a {base}. Arranca el servicio.")
+    sys.exit(0 if resultado else 1)

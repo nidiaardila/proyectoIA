@@ -1,36 +1,37 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class Consulta(BaseModel):
-    #pregunta: str
-
-    #Limpieza automática (quitar espacios al inicio y fin)
     model_config = ConfigDict(str_strip_whitespace=True)
 
     pregunta: str = Field(
-        #Documentación
-        description="Pregunta del usuario, en lenguaje natural",
-        examples=["¿Cuál es el plazo para devolucion?"],
-        #VALIDACIONES
-        min_length=3, #Min caracteres: 3
-        max_length=500 #No quiero una pregunta gigante. (Ahorrar costos al llamar LLM/RAG)
+        description="Pregunta del colaborador sobre políticas de RRHH, entre 3 y 500 caracteres.",
+        examples=["¿Cuántos días hábiles de vacaciones anuales tengo?"],
+        min_length=3,
+        max_length=500,
     )
 
-    """
-    edad: int = Field(
-        gt = 5, #Mayor a 5. GT = Greater than. GE = Greater or equal
-        lt = 65, #Menor a 65. LT = Less than. LE = Less or equal
-        multiple_of = 5 #Que el valor numérico sea multiple de 5
-    )
-
-    rut: str = Field(
-        pattern = 'EXPRESION REGULAR'
-    )
-    """
 
 class Respuesta(BaseModel):
     respuesta: str
     fuentes: list[str]
+    trace_id: str | None = None
 
-class EstadoEnvio(BaseModel):
-    pedido_id: str
-    estado: str
+
+class Articulo(BaseModel):
+    codigo: str
+    titulo: str
+    resumen: str
+
+
+class CampoInvalido(BaseModel):
+    campo: str = Field(description="Campo que no cumple la regla.")
+    problema: str = Field(description="Qué regla incumple.")
+
+
+class ErrorRespuesta(BaseModel):
+    codigo: str = Field(description="Código estable del error.")
+    mensaje: str = Field(description="Explicación legible del error.")
+    campos: list[CampoInvalido] | None = Field(
+        default=None, description="Detalle por campo, si aplica."
+    )

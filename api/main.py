@@ -3,98 +3,102 @@
 #Uvicorn: implementar mi servidor web de manera local
 #Para ejecutar mi API: uvicorn main:app --reload, Otro puerto: uvicorn main:app --reload --port 8001
 
-from fastapi import FastAPI, status, HTTPException, Path #importamos FastAPI
-
-#Pydantic: Establecer clases y validar información (importar esquemas)
-from esquemas import Consulta, Respuesta, EstadoEnvio
-
-#Annotated es una forma de pegar metadatos y reglas de validación para un parámetro
+import uuid
 from typing import Annotated
 
-from errores import registrar
+from fastapi import FastAPI, HTTPException, Path
 
 from cadena import chain
+from errores import registrar
+from esquemas import Articulo, Consulta, ErrorRespuesta, Respuesta
 
-app = FastAPI(title="API de ejemplos en clase", version="0.1.0") #Construye mi aplicación
+app = FastAPI(
+    title="Asistente de RRHH y Políticas Internas",
+    version="0.2.0",
+    description="Servicio de consultas sobre el reglamento interno de RRHH.",
+)
+registrar(app)
 
-registrar(app) #Activar mis manejadores personalizados
+ERRORES_CONSULTA = {
+    422: {"model": ErrorRespuesta, "description": "Entrada inválida."},
+}
 
-#@app.metodo("/ruta")
-#def funcion(): #Accion y respuesta que quiero entregar al usuario
-@app.get("/bienvenido") #PATH
+ERRORES_RECURSO = {
+    404: {"model": ErrorRespuesta, "description": "El recurso no existe."},
+    422: {"model": ErrorRespuesta, "description": "Identificador inválido."},
+}
+
+ARTICULOS = {
+    "ART-01": {
+        "titulo": "Artículo 1. Política de Vacaciones Anuales",
+        "resumen": "15 días hábiles de vacaciones remuneradas por año calendario.",
+    },
+    "ART-02": {
+        "titulo": "Artículo 2. Licencias Médicas y Accidentes de Trayecto",
+        "resumen": "Aviso dentro de las 24 horas y entrega de licencia en 2 días hábiles.",
+    },
+    "ART-03": {
+        "titulo": "Artículo 3. Beneficios Corporativos y Seguro Complementario",
+        "resumen": "Cobertura de hasta el 80% del copago en prestaciones médicas.",
+    },
+}
+
+
+@app.get("/bienvenido", tags=["sistema"])
 def bienvenido():
     return {"respuesta": "¡Bienvenido a FastAPI!"}
 
-#Parámetro de Consulta / Query Parameter
-#http://127.0.0.1:8000/search?q=perritos
-@app.get("/search", tags=["busquedas"], summary="Búsqueda de término q")
-def search(q: str): #q = "perritos"
-    """
-    Recibe un término de búsqueda, y muestra las fuentes encontradas.
-    """
-    #Parámetro de consulta para por ejemplo buscar algo en tu RAG
-    return {"respuesta": f"Estás buscando: {q}"} #Estás buscando: perritos
 
-#Parámetro de Ruta / Path Parameter
-#http://127.0.0.1:8000/busqueda/computadora
-@app.get("/busqueda/{termino}", tags=["busquedas"])
-def busqueda(termino: str): #termino = "computadora"
-    return {"respuesta": f"Estás buscando: {termino} a través de la ruta"}
+@app.get("/salud", tags=["sistema"], summary="Comprobación de salud")
+def salud():
+    return {"estado": "ok"}
 
-@app.post("/consultas_v1", status_code=201) #status_code=status.HTTP_201_CREATED
-def consultar_v1(datos: dict): #datos = {'pregunta': '¿Cuánto tengo para hacer mi devolucion?', 'status': 'False'}
-    print(datos)
-    pregunta = datos["pregunta"]
-    #Consulta a tu RAG
-    if "devolucion" in pregunta.lower():
-        return {
-            "respuesta": "Tienes 30 días para hacer la devolución",
-            "fuentes": ["manual.pdf"]
-        }
-    
-    return {
-        "respuesta": "No encuentro esa información en el manual",
-        "fuentes": []
-    }
 
 @app.post(
-        "/consultas_v2", 
-        summary="Consulta de manual", 
-        tags=["consultas"],
-        response_model=Respuesta)
-def consultar_v2(datos: Consulta):
-    #Consulta debe ser a mi cadena
+    "/consultas",
+    response_model=Respuesta,
+    tags=["consultas"],
+    summary="Consulta sobre el reglamento interno de RRHH",
+    responses=ERRORES_CONSULTA,
+)
+def consultar(datos: Consulta):
     texto, fuentes = chain.invoke(datos.pregunta)
-    return Respuesta(respuesta=texto, fuentes=fuentes)
+    return Respuesta(
+        respuesta=texto,
+        fuentes=fuentes,
+        trace_id=f"trace-{uuid.uuid4().hex[:8]}",
+    )
 
-#Base de datos simulada para buscar pedidos
-PEDIDOS = {
-    "PED-1001": "En tránsito",
-    "PED-1002": "Entregado"
-}
+
+@app.post(
+    "/consultas_v2",
+    response_model=Respuesta,
+    tags=["consultas"],
+    summary="Alias de consulta para interfaz",
+    responses=ERRORES_CONSULTA,
+)
+def consultar_v2(datos: Consulta):
+    return consultar(datos)
+
 
 @app.get(
-    "/envios/{pedido_id}",
-    response_model=EstadoEnvio,
-    summary="Consulta de envíos",
-    tags=["envios"]
+    "/articulos/{codigo}",
+    response_model=Articulo,
+    tags=["reglamento"],
+    summary="Consultar un artículo del reglamento por código",
+    responses=ERRORES_RECURSO,
 )
-def consultar_envio(
-    #Valido que la ruta (PATH) cumpla con el patrón establecido
-    pedido_id: Annotated[
+def consultar_articulo(
+    codigo: Annotated[
         str,
         Path(
-            pattern=r"^PED-\d{4}$",
-            description="Identificador con formato PED-0000",
-            examples=["PED-1001"]
-        )
-    ]
-    ):
-    """
-    Devuelve el estado del pedido según los datos simulados.
-    """
-    estado = PEDIDOS.get(pedido_id)
-    if estado is None:
-        raise HTTPException(status_code=404, detail=f"No se encontró el pedido {pedido_id}")
-    
-    return EstadoEnvio(pedido_id=pedido_id, estado=estado)
+            pattern=r"^ART-\d{2}$",
+            description="Identificador con formato ART-00.",
+            examples=["ART-01"],
+        ),
+    ],
+):
+    art = ARTICULOS.get(codigo)
+    if art is None:
+        raise HTTPException(404, f"No existe el artículo {codigo}.")
+    return Articulo(codigo=codigo, **art)

@@ -3,6 +3,7 @@
 #Uvicorn: implementar mi servidor web de manera local
 #Para ejecutar mi API: uvicorn main:app --reload, Otro puerto: uvicorn main:app --reload --port 8001
 
+import config
 import uuid
 from typing import Annotated
 
@@ -51,7 +52,12 @@ def bienvenido():
 
 @app.get("/salud", tags=["sistema"], summary="Comprobación de salud")
 def salud():
-    return {"estado": "ok"}
+    modelo = "configurado" if config.modelo_configurado() else "sin clave"
+    return {
+        "estado": "ok",
+        "entorno": config.entorno(),
+        "modelo": modelo,
+    }
 
 
 @app.post(

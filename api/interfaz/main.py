@@ -8,13 +8,13 @@ from fastapi.responses import HTMLResponse, JSONResponse
 #127.0.0.1:8000
 #Busca en las variables de entorno (venv, o en las que le pasemos a través de la Dockerfile/compose)
 API_URL = os.environ.get("API_URL", "http://api:8000") #api el nombre del contenedor de mi backend
-app = FastAPI(title="Interfaz de Consultas")
+app = FastAPI(title="Interfaz Asistente de RRHH")
 
 PAGINA = """<!doctype html>
 <meta charset="utf-8">
-<title>Asistente de soporte</title>
-<h1>Asistente de soporte</h1>
-<input id="q" size="40" placeholder="Escribe tu pregunta (ej. Devolucion?)">
+<title>Asistente de RRHH</title>
+<h1>Asistente de RRHH y Políticas Internas</h1>
+<input id="q" size="45" placeholder="Ej: ¿Cuántos días de vacaciones tengo?">
 <button onclick="preguntar()">Preguntar</button>
 <pre id="r"></pre>
 <script>
@@ -38,7 +38,7 @@ def salud():
 def preguntar(texto: str): #texto del input
     datos = json.dumps({"pregunta": texto}).encode()
     peticion = urllib.request.Request(
-        API_URL + "/consultas_v2",
+        API_URL + "/consultas",
         data=datos,
         headers={"Content-Type": "application/json"},
     )
